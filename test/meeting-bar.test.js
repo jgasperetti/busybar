@@ -268,3 +268,19 @@ test("USB transport measures a changed framebuffer and tolerates unsupported rea
   assert(measured.leadMs >= 0 && measured.leadMs <= 120);
   assert.deepEqual(await usb.draw(display, true), { accepted: true, leadMs: undefined });
 });
+
+test("proportional titles fit the display and abbreviate longer names with an ellipsis", () => {
+  const meeting = { id: "a", title: "Sprint planning", start: 120_000 };
+  const complete = getMeetingBarPreview([meeting], 0);
+  assert.doesNotMatch(complete.frame[5], /w\.w\.w\.*$/);
+  const abbreviated = getMeetingBarPreview([{ ...meeting, title: "MWW Engineering and Roadmap Planning" }], 0);
+  assert.match(abbreviated.frame[5], /w\.w\.w\.*$/);
+
+  for (const seconds of [0, 58, 120, 480, 3_540, 359_940, 8.64e12]) {
+    const { frame } = getMeetingBarPreview([{ ...meeting, start: seconds * 1_000 }], 0);
+    assert.equal(frame.length, 16);
+    assert(frame.every((row) => /^[.wga]{72}$/.test(row)));
+    assert.equal(frame[6], ".".repeat(72));
+    assert(frame.slice(7).some((row) => /[ga]/.test(row)));
+  }
+});

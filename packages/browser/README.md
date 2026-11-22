@@ -9,7 +9,7 @@ The dependency-free ESM package is in this directory. Generate a tarball from th
 npm pack --workspace @jgasperetti/busybar-browser
 
 # In the calendar app
-npm install /path/to/busybar/jgasperetti-busybar-browser-0.2.1.tgz
+npm install /path/to/busybar/jgasperetti-busybar-browser-0.2.2.tgz
 ```
 
 The package includes [TypeScript definitions](index.d.ts). Bundle it with your app. For an unbundled browser app, serve the package's JavaScript files on the same origin and import from its `index.js`.
