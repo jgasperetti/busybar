@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createMeetingBar, getMeetingBarPreview } from "@jgasperetti/busybar-browser";
 import { mockMeetings, scenarios } from "../lib/demo-meetings.js";
 
@@ -30,6 +30,47 @@ function PixelDisplay({ frame, palette, width, height, label }) {
   }, [frame, palette]);
 
   return <canvas ref={canvas} width={width} height={height} role="img" aria-label={label} />;
+}
+
+function isTitleColor(value) {
+  return value.length === 7 && /^#[0-9a-f]{6}$/i.test(value);
+}
+
+function MeetingEditor({ title, fallbackTitle, color, onEdit }) {
+  const [hex, setHex] = useState(color);
+  const validHex = isTitleColor(hex);
+
+  function updateColor(value) {
+    setHex(value);
+    if (isTitleColor(value)) {
+      onEdit({ color: value.toLowerCase() });
+    }
+  }
+
+  return (
+    <div className="meeting-editor">
+      <label>
+        Meeting title
+        <input type="text" value={title} placeholder={fallbackTitle} onChange={(event) => onEdit({ title: event.target.value })} />
+      </label>
+      <div className="color-field">
+        <label htmlFor="meeting-color">Title color</label>
+        <div className="color-inputs">
+          <input type="color" aria-label="Pick title color" value={color} onChange={(event) => updateColor(event.target.value)} />
+          <input
+            id="meeting-color"
+            type="text"
+            value={hex}
+            onChange={(event) => updateColor(event.target.value)}
+            spellCheck={false}
+            aria-invalid={!validHex}
+            aria-describedby={validHex ? undefined : "meeting-color-error"}
+          />
+        </div>
+        {!validHex && <span className="field-error" id="meeting-color-error">Use #RRGGBB.</span>}
+      </div>
+    </div>
+  );
 }
 
 function useBusyBar(meetings) {
@@ -76,8 +117,17 @@ function useBusyBar(meetings) {
 
 export default function Home() {
   const [schedule, setSchedule] = useState(null);
+  const [edits, setEdits] = useState({});
   const [now, setNow] = useState(0);
-  const { status, toggleOutput } = useBusyBar(schedule?.meetings);
+  const meetings = useMemo(() => (schedule?.meetings ?? []).map((meeting) => {
+    const edit = edits[meeting.id];
+    return {
+      ...meeting,
+      title: edit?.title?.trim() || meeting.title,
+      color: edit?.color ?? meeting.color,
+    };
+  }), [schedule, edits]);
+  const { status, toggleOutput } = useBusyBar(meetings);
 
   function startScenario(id) {
     const time = Date.now();
@@ -91,7 +141,9 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  const display = getMeetingBarPreview(schedule?.meetings ?? [], now);
+  const display = getMeetingBarPreview(meetings, now);
+  const activeMeeting = schedule?.meetings.find((meeting) => meeting.id === display.meeting?.id);
+  const activeEdit = activeMeeting && edits[activeMeeting.id];
   const caption = display.meeting
     ? `${display.label}, ${display.countdown === "NOW" ? "starting now" : `${display.countdown} remaining`}`
     : display.label;
@@ -125,6 +177,17 @@ export default function Home() {
             </time>}
           </div>
 
+          {activeMeeting && <MeetingEditor
+            key={activeMeeting.id}
+            title={activeEdit?.title ?? activeMeeting.title}
+            fallbackTitle={activeMeeting.title}
+            color={display.palette.w}
+            onEdit={(edit) => setEdits((previous) => ({
+              ...previous,
+              [activeMeeting.id]: { ...previous[activeMeeting.id], ...edit },
+            }))}
+          />}
+
           <fieldset className="scenario-group">
             <legend>Try a demo state</legend>
             <div className="scenario-buttons">
@@ -139,11 +202,11 @@ export default function Home() {
           <div className="panel-header">
             <h2 id="calendar-heading">Demo calendar</h2>
           </div>
-          {schedule?.meetings.length > 0 ? (
+          {meetings.length > 0 ? (
             <ol className="meetings">
-              {schedule.meetings.map((meeting) => (
+              {meetings.map((meeting) => (
                 <li key={meeting.id} className={meeting.id === display.meeting?.id ? "selected" : ""}>
-                  <i aria-hidden="true" />
+                  <i aria-hidden="true" style={meeting.color ? { backgroundColor: meeting.color } : undefined} />
                   <span>{meeting.title}</span>
                   <time dateTime={new Date(meeting.start).toISOString()}>{clock.format(meeting.start)}</time>
                 </li>

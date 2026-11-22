@@ -8,7 +8,12 @@ export function copyMeetings(meetings) {
         || !Number.isSafeInteger(meeting.start) || Math.abs(meeting.start) > 8.64e15) {
       throw new TypeError(`Meeting ${index} must have an id, a title, and a valid epoch-millisecond start`);
     }
-    return { id: meeting.id, title: meeting.title, start: meeting.start };
+    const { id, title, start, color } = meeting;
+    if (color === undefined) return { id, title, start };
+    if (typeof color !== "string" || color.length !== 7 || !/^#[0-9a-f]{6}$/i.test(color)) {
+      throw new TypeError(`Meeting ${index} color must be a #RRGGBB hex string`);
+    }
+    return { id, title, start, color: color.toLowerCase() };
   });
 }
 

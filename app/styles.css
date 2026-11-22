@@ -19,7 +19,7 @@ body {
 }
 
 button { font: inherit; cursor: pointer; }
-button:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 
 .workspace { width: min(1120px, 100% - 72px); margin: 88px auto 64px; }
 
@@ -72,7 +72,34 @@ h2 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
 .screen { padding: 10px; background: #050605; border: 1px solid #070807; border-radius: 9px; }
 canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 .preview-caption { font-size: 14px; margin-top: 19px; color: var(--text); min-height: 25px; }
+.preview-caption span, .meetings li span { overflow-wrap: anywhere; }
 time { font: 12px/1.35 var(--mono); color: var(--muted); white-space: nowrap; }
+
+.meeting-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 144px;
+  align-items: start;
+  gap: 12px;
+  margin-top: 20px;
+}
+.meeting-editor label { display: grid; gap: 7px; color: var(--muted); font-size: 13px; }
+.meeting-editor input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #151916;
+  color: var(--text);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+}
+.color-inputs { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 7px; margin-top: 7px; }
+.color-inputs input[type="color"] { padding: 4px; cursor: pointer; }
+.color-inputs input[type="text"] { font: 12px var(--mono); }
+.color-inputs input[aria-invalid="true"] { border-color: #ffbd62; }
+.field-error { display: block; margin-top: 5px; color: #ffbd62; font-size: 12px; }
 
 .scenario-group { border: 0; padding: 0; margin: 25px 0 0; min-inline-size: 0; }
 .scenario-group legend { padding: 0; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
@@ -95,4 +122,9 @@ time { font: 12px/1.35 var(--mono); color: var(--muted); white-space: nowrap; }
   .device-controls { justify-content: flex-start; }
   .panel { padding: 16px; }
   .device { padding: 12px; }
+}
+
+@media (max-width: 370px) {
+  .meeting-editor { grid-template-columns: 1fr; }
+  .color-field { max-width: 144px; }
 }

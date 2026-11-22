@@ -1,5 +1,5 @@
 import { createController } from "./controller.js";
-import { height, meetingFrame, palette, width } from "./frame.js";
+import { height, renderMeetingDisplay, width } from "./frame.js";
 import { copyMeetings, meetingDisplay } from "./meetings.js";
 import { usbTransport } from "./transport.js";
 
@@ -39,5 +39,5 @@ export function createMeetingBar({ applicationName = "meeting_bar" } = {}) {
 export function getMeetingBarPreview(meetings, now = Date.now()) {
   if (!Number.isFinite(now)) throw new TypeError("now must be an epoch-millisecond timestamp");
   const display = meetingDisplay(copyMeetings(meetings), now);
-  return { ...display, width, height, palette: { ...palette }, frame: meetingFrame(display) };
+  return { ...display, width, height, ...renderMeetingDisplay(display) };
 }

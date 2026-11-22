@@ -3,6 +3,8 @@ export interface Meeting {
   title: string;
   /** The meeting start as Unix epoch milliseconds, for example Date.parse(isoTimestamp). */
   start: number;
+  /** Optional #RRGGBB title color. The countdown keeps its urgency colors. */
+  color?: string;
 }
 
 export type MeetingBarStatus =

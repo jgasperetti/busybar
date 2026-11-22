@@ -1,4 +1,4 @@
-import { meetingFrame } from "./frame.js";
+import { renderMeetingDisplay } from "./frame.js";
 import { copyMeetings, meetingDisplay } from "./meetings.js";
 import { DeviceResponseError, leaseSeconds } from "./transport.js";
 
@@ -52,11 +52,11 @@ export function createController(transport, {
 
       const time = now();
       const display = meetingDisplay(meetings, time);
-      const key = JSON.stringify([display.tone, display.countdown, display.label]);
+      const key = JSON.stringify([display.tone, display.countdown, display.label, display.meeting?.color]);
       if (lastDraw?.key !== key || time - lastDraw.time >= renewAfter || time < lastDraw.time) {
         // A timed-out POST may already have reached the device.
         frameMayExist = true;
-        const accepted = await transport.draw(meetingFrame(display));
+        const accepted = await transport.draw(renderMeetingDisplay(display));
         if (!active || stopping) return retryInterval;
         if (!accepted) {
           lastDraw = undefined;

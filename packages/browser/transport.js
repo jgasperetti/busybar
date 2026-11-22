@@ -31,7 +31,7 @@ export function usbTransport(applicationName) {
       return response.ok && (await response.json()).type === "usb";
     },
 
-    async draw(frame) {
+    async draw(display) {
       const response = await request(drawPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -43,7 +43,7 @@ export function usbTransport(applicationName) {
             type: "xpmbitmap",
             display: "front",
             timeout: leaseSeconds,
-            data: frameXpm(frame),
+            data: frameXpm(display),
           }],
         }),
       });

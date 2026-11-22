@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate as settle } from "node:timers/promises";
 import test from "node:test";
+import { frameXpm } from "../packages/browser/frame.js";
 import { createController } from "../packages/browser/controller.js";
 import { createMeetingBar, getMeetingBarPreview } from "@jgasperetti/busybar-browser";
 import { DeviceResponseError } from "../packages/browser/transport.js";
@@ -64,7 +65,7 @@ test("starts unplugged and picks up the latest calendar on each reconnect", asyn
   f.setAttached(true);
   await settle();
   assert.equal(f.bar.getStatus(), "connected");
-  assert.deepEqual(f.frames[0], getMeetingBarPreview([{ ...first, title: "Design sync" }], f.start).frame);
+  assert.deepEqual(f.frames[0].frame, getMeetingBarPreview([{ ...first, title: "Design sync" }], f.start).frame);
 
   f.setAttached(false);
   await f.advance();
@@ -75,7 +76,7 @@ test("starts unplugged and picks up the latest calendar on each reconnect", asyn
   f.setAttached(true);
   await f.advance(31_000);
   assert.equal(f.bar.getStatus(), "connected");
-  assert.deepEqual(f.frames[1], getMeetingBarPreview([next], f.start + 32_000).frame);
+  assert.deepEqual(f.frames[1].frame, getMeetingBarPreview([next], f.start + 32_000).frame);
   await f.bar.dispose();
 });
 
@@ -186,4 +187,31 @@ test("validates calendar input and renders the two-minute transition", () => {
   const preview = getMeetingBarPreview([meeting], 1);
   assert.equal(preview.frame.length, preview.height);
   assert(preview.frame.every((row) => row.length === preview.width));
+});
+
+test("meeting color overrides the title palette and preserves countdown colors", () => {
+  const meeting = { id: "a", title: "Design sync", start: 120_000 };
+  const original = getMeetingBarPreview([meeting], 0);
+  const colored = getMeetingBarPreview([{ ...meeting, color: "#A245F0" }], 0);
+  assert.equal(original.palette.w, "#d7e1df");
+  assert.equal(colored.meeting.color, "#a245f0");
+  assert.deepEqual(colored.frame, original.frame);
+  assert.deepEqual(colored.palette, { ...original.palette, w: "#a245f0" });
+  assert.match(frameXpm(colored), /^w c #a245f0$/m);
+  for (const color of ["red", "#abc", "#a245f0\n", null]) {
+    assert.throws(() => getMeetingBarPreview([{ ...meeting, color }], 0), /#RRGGBB/);
+  }
+});
+
+test("changing only a meeting's color redraws before the next lease renewal", async () => {
+  const f = fixture();
+  const meeting = { id: "a", title: "Design sync", start: f.start + 480_000, color: "#ff00ff" };
+  f.bar.setMeetings([meeting]);
+  f.bar.start();
+  await settle();
+  f.bar.setMeetings([{ ...meeting, color: "#44CCEE" }]);
+  await settle();
+  assert.deepEqual(f.frames.map(({ palette }) => palette.w), ["#ff00ff", "#44ccee"]);
+  assert.deepEqual(f.frames[0].frame, f.frames[1].frame);
+  await f.bar.dispose();
 });

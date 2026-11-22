@@ -1,7 +1,7 @@
 export const width = 72;
 export const height = 16;
 
-export const palette = {
+const defaultPalette = {
   ".": "#000000",
   w: "#d7e1df",
   g: "#75edb3",
@@ -69,23 +69,24 @@ function drawCentered(frame, text, y, color, { big = false, rowHeight = 1 } = {}
   }
 }
 
-export function meetingFrame({ tone, countdown, label }) {
+export function renderMeetingDisplay({ tone, countdown, label, meeting }) {
   const frame = Array.from({ length: height }, () => Array(width).fill("."));
+  const palette = { ...defaultPalette, w: meeting?.color ?? defaultPalette.w };
   let title = label.normalize("NFKD").replace(/\p{Mark}/gu, "").toUpperCase()
     .replace(/[^A-Z0-9. -]/g, " ").replace(/\s+/g, " ").trim() || "MEETING";
   if (title.length > 18) title = title.slice(0, 15).trimEnd() + "...";
 
   if (tone === "empty") {
     drawCentered(frame, title, 3, "w", { rowHeight: 2 });
-    return frame.map((row) => row.join(""));
+  } else {
+    drawCentered(frame, title, 0, "w");
+    drawCentered(frame, countdown, 6, tone === "upcoming" ? "g" : "a", { big: true });
   }
 
-  drawCentered(frame, title, 0, "w");
-  drawCentered(frame, countdown, 6, tone === "upcoming" ? "g" : "a", { big: true });
-  return frame.map((row) => row.join(""));
+  return { frame: frame.map((row) => row.join("")), palette };
 }
 
-export function frameXpm(frame) {
+export function frameXpm({ frame, palette }) {
   const colors = Object.entries(palette).map(([symbol, hex]) => `${symbol} c ${hex}`);
   return ["! XPM2", `${width} ${height} ${colors.length} 1`, ...colors, ...frame].join("\n");
 }
