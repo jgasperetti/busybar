@@ -1,0 +1,66 @@
+# Meeting Bar browser API
+
+## Integrate with your calendar app
+
+The dependency-free ESM package is in this directory. Generate a tarball from this repo, then install it in the calendar app.
+
+```sh
+# In the busybar repo
+npm pack --workspace @jgasperetti/busybar-browser
+
+# In the calendar app
+npm install /path/to/busybar/jgasperetti-busybar-browser-0.1.0.tgz
+```
+
+The package includes [TypeScript definitions](index.d.ts). Bundle it with your app. For an unbundled browser app, serve the package's JavaScript files on the same origin and import from its `index.js`.
+
+```js
+import { createMeetingBar } from "@jgasperetti/busybar-browser";
+
+const bar = createMeetingBar({ applicationName: "my_calendar" });
+function showStatus() {
+  statusElement.textContent = bar.getStatus();
+}
+const unsubscribe = bar.subscribe(showStatus);
+showStatus();
+
+function syncBarToCalendar(events) {
+  // Pass the timed events you want the Bar to consider.
+  bar.setMeetings(events.map((event) => ({
+    id: event.id,
+    title: event.title,
+    start: Date.parse(event.startDateTime),
+  })));
+}
+
+syncBarToCalendar(initialCalendarEvents);
+// Call syncBarToCalendar again whenever the calendar data changes.
+const ui = new AbortController();
+connectButton.addEventListener("click", () => bar.start(), { signal: ui.signal });
+pauseButton.addEventListener("click", () => { void bar.stop(); }, { signal: ui.signal });
+
+// When unmounting this view:
+async function releaseBar() {
+  ui.abort();
+  unsubscribe();
+  await bar.dispose();
+}
+```
+
+| API | Contract |
+| --- | --- |
+| `createMeetingBar({ applicationName? })` | Creates a controller with output paused. Use one active controller per Bar. The optional device application ID defaults to `meeting_bar` and accepts up to 32 letters, digits, dots, underscores, or hyphens. |
+| `setMeetings(meetings)` | Replaces the schedule with a copy. Each event needs a string `id`, a string `title`, and an integer `start` in Unix epoch milliseconds. Use `[]` for an empty calendar. Filter all-day, cancelled, and declined events in the host app as appropriate. Invalid input throws before replacing the schedule. |
+| `start()` | Enables output and begins looking for the Bar immediately. Call from a button or other user gesture the first time. Calling it again requests a fresh probe. |
+| `stop()` | Pauses polling, waits for the in-flight operation, and attempts to clear this controller's frame. The returned promise settles after cleanup. Output can be restarted. |
+| `dispose()` | Stops output, drops subscriptions, and permanently closes the controller. |
+| `getStatus()`, `subscribe(callback)` | Read the current status and subscribe to changes. `subscribe` returns an unsubscribe function. |
+| `getMeetingBarPreview(meetings, now?)` | Pure preview calculation for a supplied time, defaulting to the current time. Returns the selected event, countdown, and 72 × 16 frame. Map each character of the frame through the returned palette to draw it. |
+
+Status is one of `stopped`, `connecting`, `waiting-for-usb`, `connected`, `display-in-use`, `device-error`, or `permission-denied`. A busy device is retried without raising the widget's priority. A network failure can also indicate browser permission trouble if Chrome does not expose the permission state to the page.
+
+### USB reconnect in Chrome
+
+Serve the host page over HTTPS or localhost. Chrome may ask for Local Network Access when you first click Connect. The browser talks directly to the Bar over USB Ethernet at `10.0.4.20`. After output is enabled, the controller keeps probing even if the Bar starts out unplugged. On reconnect it draws from the latest calendar and current time. A foreground app normally resumes within a few seconds of the OS restoring the USB network.
+
+The page must remain running. Chrome can throttle, freeze, or discard a background page. The watchdog on the Bar expires the last frame ten seconds after the last successful draw, and the controller checks again immediately on browser resume. When the page is closed, open it and enable output again. [Chrome local network access](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access) · [Chrome page lifecycle](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)

@@ -46,7 +46,7 @@ h2 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
 .status i, .meetings i { width: 7px; height: 7px; border-radius: 50%; background: #8a958d; }
 .status.connected { color: var(--mint); }
 .status.connected i, .meetings .selected i { background: var(--mint); box-shadow: 0 0 10px #99e6b54d; }
-.status.disconnected i, .status.blocked i, .status.error i { background: #ffbd62; }
+.status.waiting-for-usb i, .status.display-in-use i, .status.device-error i, .status.permission-denied i { background: #ffbd62; }
 
 .output, .scenario-buttons button {
   border: 1px solid var(--border);
