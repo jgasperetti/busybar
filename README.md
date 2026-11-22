@@ -1,6 +1,6 @@
 # Meeting Bar
 
-A Next.js prototype for the BUSY Bar front display. The demo starts eight minutes before a mock Design sync. Use the demo buttons to preview the final minute, the start of a meeting, or an empty calendar. The display advances to the next meeting after showing NOW for one minute.
+A Next.js prototype for the BUSY Bar front display. The demo starts eight minutes before a mock Design sync. The countdown shows whole minutes until 2:00, then switches to minutes and seconds. Use the demo buttons to preview the final two minutes, the start of a meeting, or an empty calendar. The display advances to the next meeting after showing NOW for one minute.
 
 ## Run locally
 
