@@ -1,15 +1,18 @@
+import { nextClockSecond } from "./clock.js";
 import { renderMeetingDisplay } from "./frame.js";
 import { copyMeetings, meetingDisplay } from "./meetings.js";
-import { DeviceResponseError, leaseSeconds } from "./transport.js";
+import { DeviceResponseError, leaseSeconds, maxDisplayLeadMs } from "./transport.js";
 
-const pollInterval = 1_000;
 const retryInterval = 2_000;
 const renewAfter = leaseSeconds * 500;
+const measureAgainAfter = 30_000;
 
 export function createController(transport, {
   now = Date.now,
   schedule = setTimeout,
   cancel = clearTimeout,
+  sleep = (delay) => new Promise((resolve) => setTimeout(resolve, delay)),
+  probeHeadStart = 80,
   permission = async () => undefined,
   watch = () => () => {},
 } = {}) {
@@ -25,6 +28,9 @@ export function createController(transport, {
   let unwatch;
   let frameMayExist = false;
   let lastDraw;
+  let leadMs;
+  let samples = 0;
+  let lastMeasurementAt = -Infinity;
 
   function updateStatus(next) {
     if (status === next) return;
@@ -39,44 +45,70 @@ export function createController(transport, {
     }
   }
 
-  async function sync() {
+  function resetTiming() {
+    lastDraw = undefined;
+    leadMs = undefined;
+    samples = 0;
+    lastMeasurementAt = -Infinity;
+  }
+
+  async function sync(boundary) {
     try {
-      if (!active || stopping) return retryInterval;
+      if (!active || stopping) return;
       const isUsb = await transport.probe();
-      if (!active || stopping) return retryInterval;
+      if (!active || stopping) return;
       if (!isUsb) {
-        lastDraw = undefined;
+        resetTiming();
         updateStatus("waiting-for-usb");
-        return retryInterval;
+        return;
       }
 
+      const sendAt = boundary === undefined ? undefined : boundary - (leadMs ?? 0);
+      if (sendAt !== undefined) {
+        const wait = sendAt - now();
+        if (wait > 0 && wait <= probeHeadStart && !pending) await sleep(wait);
+      }
+      if (!active || stopping) return;
+
       const time = now();
-      const display = meetingDisplay(meetings, time);
+      // Advance only for an intentional, still-current early send.
+      const readoutTime = sendAt !== undefined && !pending && time >= sendAt ? Math.max(time, boundary) : time;
+      const display = meetingDisplay(meetings, readoutTime);
       const key = JSON.stringify([display.tone, display.countdown, display.label, display.meeting?.color]);
-      if (lastDraw?.key !== key || time - lastDraw.time >= renewAfter || time < lastDraw.time) {
+      const changed = lastDraw?.key !== key;
+      if (changed || time - lastDraw.time >= renewAfter || time < lastDraw.time) {
+        const measure = changed && time - lastMeasurementAt >= (samples < 3 ? 1_000 : measureAgainAfter);
         // A timed-out POST may already have reached the device.
         frameMayExist = true;
-        const accepted = await transport.draw(renderMeetingDisplay(display));
-        if (!active || stopping) return retryInterval;
+        const result = await transport.draw(renderMeetingDisplay(display), measure);
+        if (!active || stopping) return;
+        const { accepted, leadMs: measured } = result;
         if (!accepted) {
           lastDraw = undefined;
           updateStatus("display-in-use");
-          return retryInterval;
+          return;
+        }
+        if (measure) {
+          if (Number.isFinite(measured)) {
+            const bounded = Math.round(Math.min(maxDisplayLeadMs, Math.max(0, measured)));
+            leadMs = leadMs === undefined ? bounded : Math.round(leadMs * 0.7 + bounded * 0.3);
+          }
+          samples += 1;
+          lastMeasurementAt = time;
         }
         lastDraw = { key, time };
       }
       updateStatus("connected");
-      return pollInterval;
+      return readoutTime;
     } catch (error) {
-      lastDraw = undefined;
-      if (!active || stopping) return retryInterval;
+      resetTiming();
+      if (!active || stopping) return;
       if (error instanceof DeviceResponseError) {
         updateStatus("device-error");
       } else {
         const access = await permission();
         if (active && !stopping) updateStatus(access === "denied" ? "permission-denied" : "waiting-for-usb");
       }
-      return retryInterval;
     }
   }
 
@@ -86,14 +118,24 @@ export function createController(transport, {
     pending = true;
     if (inFlight || stopping) return;
 
+    run();
+  }
+
+  function run(boundary) {
+    if (!active || inFlight || stopping) return;
     pending = false;
-    const started = now();
     // Record the in-flight operation before any notification can reenter the controller.
-    inFlight = Promise.resolve().then(sync).then((delay) => {
+    inFlight = Promise.resolve().then(() => sync(boundary)).then((readoutTime) => {
       inFlight = undefined;
       if (!active || stopping) return;
-      if (pending) wake();
-      else timer = schedule(wake, Math.max(0, delay - Math.max(0, now() - started)));
+      if (pending) {
+        wake();
+      } else if (readoutTime === undefined) {
+        timer = schedule(wake, retryInterval);
+      } else {
+        const target = nextClockSecond(readoutTime);
+        timer = schedule(() => run(target), Math.max(0, target - (leadMs ?? 0) - probeHeadStart - now()));
+      }
     });
   }
 
@@ -108,7 +150,7 @@ export function createController(transport, {
         await inFlight;
         const shouldClear = frameMayExist;
         frameMayExist = false;
-        lastDraw = undefined;
+        resetTiming();
         if (shouldClear) {
           try {
             if (await transport.probe()) await transport.clear();

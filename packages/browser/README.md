@@ -9,7 +9,7 @@ The dependency-free ESM package is in this directory. Generate a tarball from th
 npm pack --workspace @jgasperetti/busybar-browser
 
 # In the calendar app
-npm install /path/to/busybar/jgasperetti-busybar-browser-0.2.0.tgz
+npm install /path/to/busybar/jgasperetti-busybar-browser-0.2.1.tgz
 ```
 
 The package includes [TypeScript definitions](index.d.ts). Bundle it with your app. For an unbundled browser app, serve the package's JavaScript files on the same origin and import from its `index.js`.
@@ -56,6 +56,7 @@ async function releaseBar() {
 | `stop()` | Pauses polling, waits for the in-flight operation, and attempts to clear this controller's frame. The returned promise settles after cleanup. Output can be restarted. |
 | `dispose()` | Stops output, drops subscriptions, and permanently closes the controller. |
 | `getStatus()`, `subscribe(callback)` | Read the current status and subscribe to changes. `subscribe` returns an unsubscribe function. |
+| `nextClockSecond(now?)` | Returns the next whole second in Unix epoch milliseconds. Use it to schedule a foreground preview refresh against the same clock as the controller. |
 | `getMeetingBarPreview(meetings, now?)` | Pure preview calculation for a supplied time, defaulting to the current time. Returns the selected event, countdown, and 72 × 16 frame. Map each character of the frame through the returned palette to draw it. |
 
 Status is one of `stopped`, `connecting`, `waiting-for-usb`, `connected`, `display-in-use`, `device-error`, or `permission-denied`. A busy device is retried without raising the widget's priority. A network failure can also indicate browser permission trouble if Chrome does not expose the permission state to the page.
@@ -63,5 +64,7 @@ Status is one of `stopped`, `connecting`, `waiting-for-usb`, `connected`, `displ
 ### USB reconnect in Chrome
 
 Serve the host page over HTTPS or localhost. Chrome may ask for Local Network Access when you first click Connect. The browser talks directly to the Bar over USB Ethernet at `10.0.4.20`. After output is enabled, the controller keeps probing even if the Bar starts out unplugged. On reconnect it draws from the latest calendar and current time. A foreground app normally resumes within a few seconds of the OS restoring the USB network.
+
+The controller targets whole seconds of the browser’s system clock. When firmware supports framebuffer readback, it measures how long a draw takes to appear and sends upcoming frames by that amount early. Timer scheduling, network jitter, and display refresh can still affect the exact visible rollover.
 
 The page must remain running. Chrome can throttle, freeze, or discard a background page. The watchdog on the Bar expires the last frame ten seconds after the last successful draw, and the controller checks again immediately on browser resume. When the page is closed, open it and enable output again. [Chrome local network access](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access) · [Chrome page lifecycle](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)

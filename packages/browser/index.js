@@ -3,6 +3,8 @@ import { height, renderMeetingDisplay, width } from "./frame.js";
 import { copyMeetings, meetingDisplay } from "./meetings.js";
 import { usbTransport } from "./transport.js";
 
+export { nextClockSecond } from "./clock.js";
+
 async function getLocalNetworkPermission() {
   try {
     const result = await navigator.permissions.query({ name: "local-network" });

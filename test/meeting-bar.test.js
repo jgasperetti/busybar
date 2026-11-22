@@ -3,12 +3,12 @@ import { setImmediate as settle } from "node:timers/promises";
 import test from "node:test";
 import { frameXpm } from "../packages/browser/frame.js";
 import { createController } from "../packages/browser/controller.js";
-import { createMeetingBar, getMeetingBarPreview } from "@jgasperetti/busybar-browser";
-import { DeviceResponseError } from "../packages/browser/transport.js";
+import { createMeetingBar, getMeetingBarPreview, nextClockSecond } from "@jgasperetti/busybar-browser";
+import { DeviceResponseError, usbTransport } from "../packages/browser/transport.js";
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, { offset = 0, probeHeadStart = 0 } = {}) {
   const start = 1_700_000_000_000;
-  let time = start;
+  let time = start + offset;
   let next;
   let wake;
   let attached = true;
@@ -23,12 +23,14 @@ function fixture(overrides = {}) {
     draw: async (frame) => {
       calls.push("draw");
       frames.push(frame);
-      return true;
+      return { accepted: true };
     },
     clear: async () => { calls.push("clear"); },
     ...overrides,
   }, {
     now: () => time,
+    probeHeadStart,
+    sleep: async (delay) => { time += delay; },
     schedule: (callback, delay) => { next = { callback, delay }; },
     cancel: () => { next = undefined; },
     watch: (callback) => {
@@ -39,6 +41,7 @@ function fixture(overrides = {}) {
 
   return {
     bar, calls, frames, start,
+    time: () => time,
     setAttached: (value) => { attached = value; },
     wake: () => wake?.(),
     advance: async (elapsed = next.delay) => {
@@ -100,7 +103,7 @@ test("rechecks USB after an HTTP failure and retries a display in use", async ()
       f.calls.push("draw");
       draws += 1;
       if (draws === 1) throw new DeviceResponseError("draw", 500);
-      return draws > 2;
+      return { accepted: draws > 2 };
     },
   });
   f.bar.start();
@@ -120,7 +123,7 @@ test("stop drains a pending draw and releases it before restart can write", asyn
     draw: () => {
       f.calls.push("draw");
       if (!finishDraw) return new Promise((resolve) => { finishDraw = resolve; });
-      return true;
+      return { accepted: true };
     },
   });
   f.bar.start();
@@ -132,7 +135,7 @@ test("stop drains a pending draw and releases it before restart can write", asyn
   f.bar.start();
   await settle();
   assert.deepEqual(f.calls, ["probe", "draw"]);
-  finishDraw(true);
+  finishDraw({ accepted: true });
   await stopped;
   await settle();
   assert.deepEqual(f.calls, ["probe", "draw", "probe", "clear", "probe", "draw"]);
@@ -214,4 +217,54 @@ test("changing only a meeting's color redraws before the next lease renewal", as
   assert.deepEqual(f.frames.map(({ palette }) => palette.w), ["#ff00ff", "#44ccee"]);
   assert.deepEqual(f.frames[0].frame, f.frames[1].frame);
   await f.bar.dispose();
+});
+
+test("a calibrated draw targets the wall-clock second independent of startup phase", async () => {
+  const draws = [];
+  const f = fixture({
+    draw: async (frame) => {
+      draws.push({ frame: frame.frame, time: f.time() });
+      return { accepted: true, leadMs: 24 };
+    },
+  }, { offset: 300, probeHeadStart: 80 });
+  const meetings = [{ id: "a", title: "Design sync", start: f.start + 90_000 }];
+  f.bar.setMeetings(meetings);
+  f.bar.start();
+  await settle();
+
+  assert.equal(nextClockSecond(f.time()), f.start + 1_000);
+  assert.equal(f.nextDelay(), 596);
+  await f.advance();
+  assert.equal(draws[1].time, f.start + 976);
+  assert.deepEqual(draws[1].frame, getMeetingBarPreview(meetings, f.start + 1_000).frame);
+  assert.equal(f.nextDelay(), 920);
+
+  await f.advance(2_075);
+  assert.equal(draws[2].time, f.start + 3_051);
+  assert.deepEqual(draws[2].frame, getMeetingBarPreview(meetings, f.start + 3_051).frame);
+  assert.equal(f.nextDelay(), 845);
+  await f.bar.dispose();
+});
+
+test("USB transport measures a changed framebuffer and tolerates unsupported readback", async (t) => {
+  const meetings = [{ id: "a", title: "Design sync", start: 50_000 }];
+  const display = getMeetingBarPreview(meetings, 0);
+  const bgr = Object.fromEntries(Object.entries(display.palette).map(([pixel, color]) => [
+    pixel, [...Buffer.from(color.slice(1), "hex")].reverse(),
+  ]));
+  const expected = Buffer.from(display.frame.flatMap((row) => [...row].flatMap((pixel) => bgr[pixel]))).toString("base64");
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("/api/display/draw")) return new Response("OK");
+    reads += 1;
+    if (reads === 1) return new Response("A".repeat(expected.length));
+    if (reads === 2) return new Response(expected);
+    return new Response("Unsupported screen readback", { status: 404 });
+  });
+  const usb = usbTransport("meeting_bar_test");
+  const measured = await usb.draw(display, true);
+  assert.equal(reads, 2);
+  assert.equal(measured.accepted, true);
+  assert(measured.leadMs >= 0 && measured.leadMs <= 120);
+  assert.deepEqual(await usb.draw(display, true), { accepted: true, leadMs: undefined });
 });

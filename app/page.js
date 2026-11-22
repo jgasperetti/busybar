@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createMeetingBar, getMeetingBarPreview } from "@jgasperetti/busybar-browser";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createMeetingBar, getMeetingBarPreview, nextClockSecond } from "@jgasperetti/busybar-browser";
 import { mockMeetings, scenarios } from "../lib/demo-meetings.js";
 
 const deviceStates = {
@@ -19,7 +19,7 @@ const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-d
 function PixelDisplay({ frame, palette, width, height, label }) {
   const canvas = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const context = canvas.current.getContext("2d");
     frame.forEach((row, y) => {
       Array.from(row).forEach((pixel, x) => {
@@ -137,8 +137,21 @@ export default function Home() {
 
   useEffect(() => {
     startScenario("upcoming");
-    const interval = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(interval);
+    let timer;
+    function tick() {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      timer = setTimeout(tick, nextClockSecond(time) - time);
+    }
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pageshow", tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("pageshow", tick);
+    };
   }, []);
 
   const display = getMeetingBarPreview(meetings, now);

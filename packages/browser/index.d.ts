@@ -44,3 +44,5 @@ export interface MeetingBarPreview {
 
 export function createMeetingBar(options?: { applicationName?: string }): MeetingBar;
 export function getMeetingBarPreview(meetings: readonly Meeting[], now?: number): MeetingBarPreview;
+/** Unix epoch milliseconds of the next whole second of the local system clock. */
+export function nextClockSecond(now?: number): number;
