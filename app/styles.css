@@ -59,6 +59,7 @@ h2 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
 .output:hover, .scenario-buttons button:hover { background: #303a31; }
 
 .panels { display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(288px, 1fr); align-items: start; gap: 18px; }
+.sidebar { display: grid; min-width: 0; gap: 18px; }
 .panel { min-width: 0; padding: 23px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
 .panel-header { margin-bottom: 22px; }
 
@@ -111,6 +112,8 @@ time { font: 12px/1.35 var(--mono); color: var(--muted); white-space: nowrap; }
 .meetings li + li { margin-top: 4px; }
 .meetings .selected { background: #26372c; }
 .no-meetings { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.button-activity { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 13px; font-size: 14px; }
+.button-activity p { color: var(--muted); margin: 0; }
 
 @media (max-width: 790px) {
   .panels { grid-template-columns: 1fr; }

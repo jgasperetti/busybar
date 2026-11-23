@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setImmediate as settle } from "node:timers/promises";
 import test from "node:test";
 import { frameXpm } from "../packages/browser/frame.js";
+import { countTopButtonPresses } from "../packages/browser/button-stream.js";
 import { createController } from "../packages/browser/controller.js";
 import { createMeetingBar, getMeetingBarPreview, nextClockSecond } from "@jgasperetti/busybar-browser";
 import { DeviceResponseError, usbTransport } from "../packages/browser/transport.js";
@@ -283,4 +284,70 @@ test("proportional titles fit the display and abbreviate longer names with an el
     assert.equal(frame[6], ".".repeat(72));
     assert(frame.slice(7).some((row) => /[ga]/.test(row)));
   }
+});
+
+test("decodes only Start/Pause presses from mixed firmware updates", () => {
+  const fromHex = (hex) => Buffer.from(hex, "hex");
+  const timestamp = fromHex("090001020304050607");
+  const press = fromHex("12065a040a020802");
+  const release = fromHex("12085a060a0408021001");
+  const backPress = fromHex("12065a040a020801");
+  const screen = fromHex("12055203010203");
+  const encoder = fromHex("12065a041a020802");
+  assert.equal(countTopButtonPresses(Buffer.concat([timestamp, screen, backPress, press, release, encoder, press])), 2);
+  assert.equal(countTopButtonPresses(fromHex("12085a060a0408021000")), 1); // Explicit PRESS enum.
+  assert.throws(() => countTopButtonPresses(press.subarray(0, -1)), RangeError);
+});
+
+test("shares the button stream, retries while the display is busy, and closes on USB loss", async () => {
+  const sockets = [];
+  const events = [];
+  const f = fixture({
+    draw: async () => ({ accepted: false }),
+    openButtonStream: (press, closed) => {
+      const socket = { press, closed, closing: false };
+      sockets.push(socket);
+      return () => { socket.closing = true; };
+    },
+  });
+  f.bar.start();
+  await settle();
+  assert.equal(f.bar.getStatus(), "display-in-use");
+  assert.equal(sockets.length, 0);
+
+  const unsubscribeFirst = f.bar.onButtonPress((event) => events.push(["first", event]));
+  const unsubscribeSecond = f.bar.onButtonPress((event) => events.push(["second", event]));
+  await settle();
+  assert.equal(sockets.length, 1);
+  sockets[0].press();
+  assert.deepEqual(events, [
+    ["first", { button: "start", receivedAt: f.start }],
+    ["second", { button: "start", receivedAt: f.start }],
+  ]);
+  unsubscribeFirst();
+  assert.equal(sockets[0].closing, false);
+
+  sockets[0].closed();
+  await f.advance();
+  assert.equal(sockets.length, 2);
+  f.setAttached(false);
+  await f.advance();
+  assert.equal(sockets[1].closing, true);
+  sockets[1].press();
+  assert.equal(events.length, 2);
+
+  f.setAttached(true);
+  await f.advance();
+  assert.equal(sockets.length, 3);
+  sockets[2].press();
+  assert.equal(events[2][0], "second");
+  unsubscribeSecond();
+  assert.equal(sockets[2].closing, true);
+
+  f.bar.onButtonPress(() => {});
+  await settle();
+  assert.equal(sockets.length, 4);
+  await f.bar.stop();
+  assert.equal(sockets[3].closing, true);
+  await f.bar.dispose();
 });

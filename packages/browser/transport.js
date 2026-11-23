@@ -1,6 +1,8 @@
+import { openTopButtonStream } from "./button-stream.js";
 import { frameXpm } from "./frame.js";
 
-const usbAddress = "http://10.0.4.20";
+const usbHost = "10.0.4.20";
+const usbAddress = `http://${usbHost}`;
 const drawPath = "/api/display/draw";
 const frameId = "front";
 
@@ -60,6 +62,10 @@ async function measurePresentation(display, sentAt) {
 
 export function usbTransport(applicationName) {
   return {
+    openButtonStream(onPress, onClose) {
+      return openTopButtonStream(`ws://${usbHost}/api/status/ws`, onPress, onClose);
+    },
+
     async probe() {
       const response = await request("/api/transport");
       return response.ok && (await response.json()).type === "usb";

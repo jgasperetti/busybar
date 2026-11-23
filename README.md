@@ -9,7 +9,7 @@ npm ci
 npm run dev -- --port 3137
 ```
 
-Open http://127.0.0.1:3137 in Chrome. Enter a meeting title and choose a color or paste a hex value to see the result live. Use the demo buttons to try each countdown state. The demo uses the same browser package as an integrated calendar app. Run `npm test` for the countdown and USB lifecycle tests.
+Open http://127.0.0.1:3137 in Chrome. Enter a meeting title and choose a color or paste a hex value to see the result live. Use the demo buttons to try each countdown state. Press Start/Pause on the connected Bar to see the press count and time. The demo uses the same browser package as an integrated calendar app. Run `npm test` for the countdown and USB lifecycle tests.
 
 ## Calendar app integration
 

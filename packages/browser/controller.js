@@ -17,6 +17,7 @@ export function createController(transport, {
   watch = () => () => {},
 } = {}) {
   const listeners = new Set();
+  const buttonListeners = new Set();
   let meetings = [];
   let status = "stopped";
   let active = false;
@@ -31,18 +32,49 @@ export function createController(transport, {
   let leadMs;
   let samples = 0;
   let lastMeasurementAt = -Infinity;
+  let closeButtonStream;
+  let retryButtonStreamAt = -Infinity;
 
-  function updateStatus(next) {
-    if (status === next) return;
-    status = next;
-    for (const listener of [...listeners]) {
+  function notify(subscribers, ...args) {
+    for (const listener of [...subscribers]) {
       try {
-        listener();
+        listener(...args);
       } catch (error) {
         if (globalThis.reportError) globalThis.reportError(error);
         else console.error(error);
       }
     }
+  }
+
+  function updateStatus(next) {
+    if (status === next) return;
+    status = next;
+    notify(listeners);
+  }
+
+  function connectButtonStream() {
+    if (!buttonListeners.size || closeButtonStream || now() < retryButtonStreamAt) return;
+    try {
+      const close = transport.openButtonStream(() => {
+        if (closeButtonStream === close) {
+          notify(buttonListeners, Object.freeze({ button: "start", receivedAt: now() }));
+        }
+      }, () => {
+        if (closeButtonStream !== close) return;
+        closeButtonStream = undefined;
+        retryButtonStreamAt = now() + retryInterval;
+      });
+      closeButtonStream = close;
+    } catch {
+      retryButtonStreamAt = now() + retryInterval;
+    }
+  }
+
+  function disconnectButtonStream() {
+    const close = closeButtonStream;
+    closeButtonStream = undefined;
+    retryButtonStreamAt = -Infinity;
+    close?.();
   }
 
   function resetTiming() {
@@ -59,9 +91,11 @@ export function createController(transport, {
       if (!active || stopping) return;
       if (!isUsb) {
         resetTiming();
+        disconnectButtonStream();
         updateStatus("waiting-for-usb");
         return;
       }
+      connectButtonStream();
 
       const sendAt = boundary === undefined ? undefined : boundary - (leadMs ?? 0);
       if (sendAt !== undefined) {
@@ -106,6 +140,7 @@ export function createController(transport, {
       if (error instanceof DeviceResponseError) {
         updateStatus("device-error");
       } else {
+        disconnectButtonStream();
         const access = await permission();
         if (active && !stopping) updateStatus(access === "denied" ? "permission-denied" : "waiting-for-usb");
       }
@@ -144,6 +179,7 @@ export function createController(transport, {
     cancel(timer);
     unwatch?.();
     unwatch = undefined;
+    disconnectButtonStream();
 
     if (!stopping) {
       stopping = (async () => {
@@ -188,6 +224,7 @@ export function createController(transport, {
     dispose() {
       disposed = true;
       listeners.clear();
+      buttonListeners.clear();
       return stop();
     },
 
@@ -205,6 +242,17 @@ export function createController(transport, {
       assertOpen();
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+
+    onButtonPress(listener) {
+      assertOpen();
+      if (typeof listener !== "function") throw new TypeError("Expected a button press listener");
+      buttonListeners.add(listener);
+      if (buttonListeners.size === 1) wake();
+      return () => {
+        buttonListeners.delete(listener);
+        if (!buttonListeners.size) disconnectButtonStream();
+      };
     },
   };
 }

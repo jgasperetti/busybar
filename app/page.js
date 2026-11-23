@@ -15,6 +15,7 @@ const deviceStates = {
 };
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const pressClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 
 function PixelDisplay({ frame, palette, width, height, label }) {
   const canvas = useRef(null);
@@ -75,6 +76,7 @@ function MeetingEditor({ title, fallbackTitle, color, onEdit }) {
 
 function useBusyBar(meetings) {
   const [status, setStatus] = useState("stopped");
+  const [buttonActivity, setButtonActivity] = useState({ count: 0, lastPress: null });
   const controller = useRef(null);
   const userSelectedOutput = useRef(false);
 
@@ -82,6 +84,9 @@ function useBusyBar(meetings) {
     const bar = createMeetingBar();
     controller.current = bar;
     const unsubscribe = bar.subscribe(() => setStatus(bar.getStatus()));
+    const unsubscribeButton = bar.onButtonPress(({ receivedAt }) => {
+      setButtonActivity(({ count }) => ({ count: count + 1, lastPress: receivedAt }));
+    });
 
     if (["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname)) {
       bar.start();
@@ -96,6 +101,7 @@ function useBusyBar(meetings) {
     return () => {
       controller.current = null;
       unsubscribe();
+      unsubscribeButton();
       void bar.dispose();
     };
   }, []);
@@ -112,7 +118,7 @@ function useBusyBar(meetings) {
     else void bar.stop();
   }
 
-  return { status, toggleOutput };
+  return { status, toggleOutput, buttonActivity };
 }
 
 export default function Home() {
@@ -127,7 +133,7 @@ export default function Home() {
       color: edit?.color ?? meeting.color,
     };
   }), [schedule, edits]);
-  const { status, toggleOutput } = useBusyBar(meetings);
+  const { status, toggleOutput, buttonActivity } = useBusyBar(meetings);
 
   function startScenario(id) {
     const time = Date.now();
@@ -211,22 +217,40 @@ export default function Home() {
           </fieldset>
         </section>
 
-        <section className="panel calendar-panel" aria-labelledby="calendar-heading">
-          <div className="panel-header">
-            <h2 id="calendar-heading">Demo calendar</h2>
-          </div>
-          {meetings.length > 0 ? (
-            <ol className="meetings">
-              {meetings.map((meeting) => (
-                <li key={meeting.id} className={meeting.id === display.meeting?.id ? "selected" : ""}>
-                  <i aria-hidden="true" style={meeting.color ? { backgroundColor: meeting.color } : undefined} />
-                  <span>{meeting.title}</span>
-                  <time dateTime={new Date(meeting.start).toISOString()}>{clock.format(meeting.start)}</time>
-                </li>
-              ))}
-            </ol>
-          ) : <p className="no-meetings">No meetings on the demo calendar.</p>}
-        </section>
+        <aside className="sidebar">
+          <section className="panel calendar-panel" aria-labelledby="calendar-heading">
+            <div className="panel-header">
+              <h2 id="calendar-heading">Demo calendar</h2>
+            </div>
+            {meetings.length > 0 ? (
+              <ol className="meetings">
+                {meetings.map((meeting) => (
+                  <li key={meeting.id} className={meeting.id === display.meeting?.id ? "selected" : ""}>
+                    <i aria-hidden="true" style={meeting.color ? { backgroundColor: meeting.color } : undefined} />
+                    <span>{meeting.title}</span>
+                    <time dateTime={new Date(meeting.start).toISOString()}>{clock.format(meeting.start)}</time>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="no-meetings">No meetings on the demo calendar.</p>}
+          </section>
+
+          <section className="panel button-panel" aria-labelledby="button-heading">
+            <h2 id="button-heading">Top button</h2>
+            <div className="button-activity" aria-live="polite" aria-atomic="true">
+              {buttonActivity.lastPress === null ? (
+                <p>Press Start/Pause on the Bar.</p>
+              ) : (
+                <>
+                  <span>{buttonActivity.count} {buttonActivity.count === 1 ? "press" : "presses"}</span>
+                  <time dateTime={new Date(buttonActivity.lastPress).toISOString()}>
+                    {pressClock.format(buttonActivity.lastPress)}
+                  </time>
+                </>
+              )}
+            </div>
+          </section>
+        </aside>
       </div>
     </main>
   );

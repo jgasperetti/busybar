@@ -9,7 +9,7 @@ The dependency-free ESM package is in this directory. Generate a tarball from th
 npm pack --workspace @jgasperetti/busybar-browser
 
 # In the calendar app
-npm install /path/to/busybar/jgasperetti-busybar-browser-0.2.2.tgz
+npm install /path/to/busybar/jgasperetti-busybar-browser-0.3.0.tgz
 ```
 
 The package includes [TypeScript definitions](index.d.ts). Bundle it with your app. For an unbundled browser app, serve the package's JavaScript files on the same origin and import from its `index.js`.
@@ -22,6 +22,9 @@ function showStatus() {
   statusElement.textContent = bar.getStatus();
 }
 const unsubscribe = bar.subscribe(showStatus);
+const unsubscribeButton = bar.onButtonPress(({ receivedAt }) => {
+  lastPressElement.textContent = new Date(receivedAt).toLocaleTimeString();
+});
 showStatus();
 
 function syncBarToCalendar(events) {
@@ -44,6 +47,7 @@ pauseButton.addEventListener("click", () => { void bar.stop(); }, { signal: ui.s
 async function releaseBar() {
   ui.abort();
   unsubscribe();
+  unsubscribeButton();
   await bar.dispose();
 }
 ```
@@ -56,10 +60,15 @@ async function releaseBar() {
 | `stop()` | Pauses polling, waits for the in-flight operation, and attempts to clear this controller's frame. The returned promise settles after cleanup. Output can be restarted. |
 | `dispose()` | Stops output, drops subscriptions, and permanently closes the controller. |
 | `getStatus()`, `subscribe(callback)` | Read the current status and subscribe to changes. `subscribe` returns an unsubscribe function. |
+| `onButtonPress(callback)` | Delivers a live event `{ button: "start", receivedAt }` for the top Start/Pause button. `receivedAt` is epoch milliseconds on the browser’s clock. Returns an unsubscribe function. |
 | `nextClockSecond(now?)` | Returns the next whole second in Unix epoch milliseconds. Use it to schedule a foreground preview refresh against the same clock as the controller. |
 | `getMeetingBarPreview(meetings, now?)` | Pure preview calculation for a supplied time, defaulting to the current time. Returns the selected event, countdown, and 72 × 16 frame. Map each character of the frame through the returned palette to draw it. |
 
 Status is one of `stopped`, `connecting`, `waiting-for-usb`, `connected`, `display-in-use`, `device-error`, or `permission-denied`. A busy device is retried without raising the widget's priority. A network failure can also indicate browser permission trouble if Chrome does not expose the permission state to the page.
+
+### Top button
+
+The controller listens after `start()` and a successful USB probe. It shares one connection across subscribers and opens it again when USB or the stream reconnects. Presses are live events, so any events missed while the page or stream was disconnected are not replayed. The Bar still handles Start/Pause normally, including when its built-in timer owns the display. [BUSY Bar input publisher](https://github.com/busy-app/busybar-firmware/blob/1.2.3/applications/services/state_publisher/subscriptions.c#L417-L488)
 
 ### USB reconnect in Chrome
 

@@ -16,6 +16,13 @@ export type MeetingBarStatus =
   | "device-error"
   | "permission-denied";
 
+export interface MeetingBarButtonPress {
+  /** The large Start/Pause button on top of the BUSY Bar. */
+  readonly button: "start";
+  /** Unix epoch milliseconds on the browser's clock when the event arrives. */
+  readonly receivedAt: number;
+}
+
 export interface MeetingBar {
   /** Enables USB probing immediately. Call from a user gesture on first use. */
   start(): void;
@@ -28,6 +35,8 @@ export interface MeetingBar {
   getStatus(): MeetingBarStatus;
   /** The callback runs on status changes. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
+  /** Listen for the Start/Pause button while the controller is enabled. Returns an unsubscribe function. */
+  onButtonPress(listener: (press: MeetingBarButtonPress) => void): () => void;
 }
 
 export interface MeetingBarPreview {
